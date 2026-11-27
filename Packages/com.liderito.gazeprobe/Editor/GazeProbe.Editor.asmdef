@@ -2,6 +2,7 @@
     "name": "GazeProbe.Editor",
     "rootNamespace": "GazeProbe",
     "references": [
+        "GazeProbe.Core",
         "GazeProbe.Runtime"
     ],
     "includePlatforms": [
