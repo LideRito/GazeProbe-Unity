@@ -18,6 +18,14 @@ namespace GazeProbe
 
         public int Size => V.Length;
 
+        // A class is shared by reference, so a snapshot has to be an explicit copy.
+        public MyPlane Clone()
+        {
+            var copy = new MyPlane(Rows, Cols);
+            System.Array.Copy(V, copy.V, V.Length);
+            return copy;
+        }
+
         // Row-major with row 0 at the top of the picture, the same layout as the C++ version.
         public double this[int r, int c]
         {
