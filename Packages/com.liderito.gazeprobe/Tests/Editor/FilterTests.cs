@@ -141,5 +141,29 @@ namespace GazeProbe.Tests
             Assert.That(spread[15, 5], Is.EqualTo(0.0).Within(1e-7), "zero away from it");
             Assert.That(spread[15, 30], Is.EqualTo(spread[15, 29]).Within(1e-15), "symmetric about it");
         }
+
+        [Test]
+        public void ShrinkingKeepsTheAspectAndNeverEnlarges()
+        {
+            MyPlane shrunk = Filters.Shrink(new MyPlane(30, 40), 20);
+            Assert.IsTrue(shrunk.Rows == 15 && shrunk.Cols == 20, "30 x 40 to a long edge of 20");
+            MyPlane kept = Filters.Shrink(new MyPlane(30, 40), 4096);
+            Assert.IsTrue(kept.Rows == 30 && kept.Cols == 40, "a larger long edge leaves it alone");
+        }
+
+        // Output pixel j covers input pixels 2j and 2j + 1, so a ramp c should read 2j + 0.5 there.
+        [Test]
+        public void ShrinkingDoesNotShiftThePicture()
+        {
+            var ramp = new MyPlane(30, 40);
+            for (int r = 0; r < 30; ++r)
+                for (int c = 0; c < 40; ++c) ramp[r, c] = c;
+            MyPlane half = Filters.Shrink(ramp, 20);
+            double worst = 0.0;
+            for (int j = 1; j < 19; ++j) worst = Math.Max(worst, Math.Abs(half[7, j] - (2 * j + 0.5)));
+            Assert.That(worst, Is.EqualTo(0.0).Within(1e-12), "away from the edges");
+            Assert.That(MaxAbsDiff(Filters.Shrink(new MyPlane(30, 40, 0.7), 20), 0.7), Is.EqualTo(0.0).Within(1e-15),
+                        "a flat field stays flat");
+        }
     }
 }

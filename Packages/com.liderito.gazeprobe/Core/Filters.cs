@@ -134,6 +134,19 @@ namespace GazeProbe
                                 input.Rows, input.Cols, Align.Corners);
         }
 
+        // Shrinks so the long edge is at most longEdge, keeping the aspect; never enlarges.
+        public static MyPlane Shrink(MyPlane input, int longEdge)
+        {
+            double scale = (double)longEdge / Math.Max(input.Rows, input.Cols);
+            if (scale >= 1.0) return input;
+            // An odd box stays centred on its pixel; an even one would shift the picture by half a pixel.
+            int box = PixelUtils.RoundHalfEven(1.0 / scale);
+            if (box % 2 == 0) ++box;
+            MyPlane filtered = box > 1 ? BoxFilter(input, box, Border.Nearest) : input;
+            return ResizeLinear(filtered, PixelUtils.ScaledSize(input.Rows, scale),
+                                PixelUtils.ScaledSize(input.Cols, scale), Align.Centres);
+        }
+
         // Standard deviation as sqrt(E[x^2] - E[x]^2), which leaves ~1e-8 rather than 0 on flat regions.
         public static MyPlane LocalStd(MyPlane input, int size)
         {

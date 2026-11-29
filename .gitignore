@@ -67,3 +67,6 @@ crashlytics-build.properties
 
 # Editor settings of VS Code
 .vscode/
+
+# Reference pictures for ParityTests; the author's own, never committed
+/TestData/

@@ -3,6 +3,7 @@
     "rootNamespace": "GazeProbe.Tests",
     "references": [
         "GazeProbe.Core",
+        "GazeProbe.Editor",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
