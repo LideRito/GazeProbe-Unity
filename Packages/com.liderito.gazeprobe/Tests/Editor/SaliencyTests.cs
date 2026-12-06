@@ -154,6 +154,26 @@ namespace GazeProbe.Tests
             Assert.That(Largest(both), Is.EqualTo(1.0).Within(0.0), "overlapping faces do not add up");
         }
 
+        // Viewport y counts up from the bottom; a region's centre counts down from the top.
+        [Test]
+        public void AViewportPointIsFlippedIntoPixels()
+        {
+            FaceRegion f = FaceRegion.FromViewport(0.25, 0.8, 0.9, 200, 100);
+            Assert.That(f.CentreX, Is.EqualTo(50.0).Within(1e-12), "x scales with the width");
+            Assert.That(f.CentreY, Is.EqualTo(20.0).Within(1e-12), "high in the viewport is near the top");
+            Assert.That(f.SigmaX, Is.EqualTo(10.0).Within(1e-12), "the projected radius, in pixels");
+            Assert.That(f.SigmaY, Is.EqualTo(10.0).Within(1e-12), "the same both ways");
+        }
+
+        [Test]
+        public void AZeroRadiusStillMakesAUsableFace()
+        {
+            FaceRegion f = FaceRegion.FromViewport(0.5, 0.5, 0.5, 100, 100);
+            Assert.That(f.SigmaX, Is.EqualTo(0.5).Within(0.0), "as narrow as a one-pixel box");
+            MyPlane face = Channels.Face(new[] { f }, 100, 100);
+            Assert.That(face[50, 50], Is.EqualTo(1.0).Within(0.0), "and no division by zero");
+        }
+
         // A face off to one side of an empty picture: only the centre prior pulls the other way.
         [Test]
         public void AFaceDrawsTheEyeOntoIt()

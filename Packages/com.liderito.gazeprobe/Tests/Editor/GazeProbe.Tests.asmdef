@@ -4,6 +4,7 @@
     "references": [
         "GazeProbe.Core",
         "GazeProbe.Editor",
+        "GazeProbe.Runtime",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

@@ -10,6 +10,9 @@ namespace GazeProbe
     {
         // Half the C++ build's 1024: a quarter of the pixels, so the editor stays responsive.
         private const int LONG_EDGE = 512;
+
+        // Frames are rendered at twice the analysis size and shrunk, which smooths the jagged edges of a render without MSAA.
+        private const int CAMERA_LONG_EDGE = 2 * LONG_EDGE;
         private const float PANEL_WIDTH = 330f;
         private const float LABEL_WIDTH = 90f;
 
@@ -22,6 +25,7 @@ namespace GazeProbe
         private static readonly Color FACE_MARK = new Color(0.3f, 0.8f, 1f);
 
         // Settings survive a script reload; the analysis does not, so it has to be run again.
+        [SerializeField] private Camera _camera;
         [SerializeField] private Texture2D _texture;
         [SerializeField] private string _filePath = "";
         [SerializeField] private string _analysedName = "";
@@ -36,6 +40,7 @@ namespace GazeProbe
         [NonSerialized] private SaliencyModel _model;
         [NonSerialized] private MyPlane _pictureR, _pictureG, _pictureB;
         [NonSerialized] private FaceRegion[] _faces = new FaceRegion[0];
+        [NonSerialized] private bool _fromCamera;
         [NonSerialized] private MyPlane _shownR, _shownG, _shownB;
         [NonSerialized] private Color32[] _pixels;
         [NonSerialized] private Texture2D _display;
@@ -73,9 +78,10 @@ namespace GazeProbe
             _display = null;
         }
 
-        private bool HasSource => _texture != null || _filePath.Length > 0;
+        private bool HasSource => _camera != null || _texture != null || _filePath.Length > 0;
 
-        private string SourceName => _texture != null ? _texture.name : Path.GetFileName(_filePath);
+        private string SourceName =>
+            _camera != null ? _camera.name : _texture != null ? _texture.name : Path.GetFileName(_filePath);
 
         private void RequestAnalysis()
         {
@@ -83,8 +89,17 @@ namespace GazeProbe
             Repaint();
         }
 
+        private void UseCamera(Camera camera)
+        {
+            _camera = camera;
+            _texture = null;
+            _filePath = "";
+            RequestAnalysis();
+        }
+
         private void UseTexture(Texture2D texture)
         {
+            _camera = null;
             _texture = texture;
             _filePath = "";
             RequestAnalysis();
@@ -92,9 +107,25 @@ namespace GazeProbe
 
         private void UseFile(string path)
         {
+            _camera = null;
             _texture = null;
             _filePath = path;
             RequestAnalysis();
+        }
+
+        // The frame takes the camera's own aspect, which is also what WorldToViewportPoint projects with.
+        private static void CameraSize(float aspect, out int width, out int height)
+        {
+            if (aspect >= 1f)
+            {
+                width = CAMERA_LONG_EDGE;
+                height = Math.Max(1, PixelUtils.RoundHalfEven(CAMERA_LONG_EDGE / aspect));
+            }
+            else
+            {
+                height = CAMERA_LONG_EDGE;
+                width = Math.Max(1, PixelUtils.RoundHalfEven(CAMERA_LONG_EDGE * aspect));
+            }
         }
 
         private static bool IsPicture(string path)
@@ -142,13 +173,29 @@ namespace GazeProbe
             {
                 EditorUtility.DisplayProgressBar("GazeProbe", "読み込み中…", 0.0f);
                 int width, height;
-                Color32[] pixels = _texture != null
-                    ? ImageCapture.FromTexture(_texture, out width, out height)
-                    : ImageCapture.FromFile(_filePath, out width, out height);
-                TextureConvert.ToPlanes(pixels, width, height, false, out MyPlane r, out MyPlane g, out MyPlane b);
+                Color32[] pixels;
+                bool fromCamera = _camera != null;
+                if (fromCamera)
+                {
+                    CameraSize(_camera.aspect, out width, out height);
+                    pixels = ImageCapture.FromCamera(_camera, width, height);
+                }
+                else if (_texture != null)
+                {
+                    pixels = ImageCapture.FromTexture(_texture, out width, out height);
+                }
+                else
+                {
+                    pixels = ImageCapture.FromFile(_filePath, out width, out height);
+                }
+                // A camera's background can have zero alpha, so its frames are read as opaque rather than flattened.
+                TextureConvert.ToPlanes(pixels, width, height, fromCamera, out MyPlane r, out MyPlane g, out MyPlane b);
                 r = Filters.Shrink(r, LONG_EDGE);
                 g = Filters.Shrink(g, LONG_EDGE);
                 b = Filters.Shrink(b, LONG_EDGE);
+                FaceRegion[] faces = fromCamera
+                    ? GazeProjection.FromScene(_camera, r.Cols, r.Rows).ToArray()
+                    : new FaceRegion[0];
                 double loadMs = Lap(clock);
 
                 EditorUtility.DisplayProgressBar("GazeProbe", "Oklab 変換中…", 0.2f);
@@ -158,9 +205,11 @@ namespace GazeProbe
                 EditorUtility.DisplayProgressBar("GazeProbe", "チャンネル計算中…", 0.4f);
                 var model = new SaliencyModel();
                 for (int c = 0; c < Channels.COUNT; ++c) model.SetWeight((Channel)c, _weights[c]);
-                model.SetImage(img, _faces);
+                model.SetImage(img, faces);
 
                 _model = model;
+                _faces = faces;
+                _fromCamera = fromCamera;
                 _pictureR = r;
                 _pictureG = g;
                 _pictureB = b;
@@ -335,6 +384,13 @@ namespace GazeProbe
         {
             Section("入力");
             EditorGUI.BeginChangeCheck();
+            var camera = (Camera)EditorGUILayout.ObjectField("カメラ", _camera, typeof(Camera), true);
+            if (EditorGUI.EndChangeCheck())
+            {
+                if (camera != null) UseCamera(camera);
+                else _camera = null;
+            }
+            EditorGUI.BeginChangeCheck();
             var texture = (Texture2D)EditorGUILayout.ObjectField("テクスチャ", _texture, typeof(Texture2D), false);
             if (EditorGUI.EndChangeCheck())
             {
@@ -414,6 +470,12 @@ namespace GazeProbe
                 EditorGUI.ProgressBar(new Rect(row.x + LABEL_WIDTH + bar, row.y, bar - 2f, row.height), (float)top,
                                       $"{100.0 * top:F1}%");
             }
+
+            Section("顔（GazeSource）");
+            string faceText = !_fromCamera ? "カメラ入力のときだけ、シーンの GazeSource から求めます"
+                : _faces.Length == 0 ? "この画面には見つかりませんでした"
+                : $"{_faces.Length} 件";
+            EditorGUILayout.LabelField(faceText, EditorStyles.wordWrappedLabel);
 
             Section("処理時間");
             EditorGUILayout.LabelField($"{_analysedName}（解析サイズ {cols} × {rows}）", EditorStyles.miniLabel);

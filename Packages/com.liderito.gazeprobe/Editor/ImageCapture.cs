@@ -33,6 +33,31 @@ namespace GazeProbe
             }
         }
 
+        // Renders into a temporary target of its own, so the camera and the Game view are left as they were.
+        public static Color32[] FromCamera(Camera camera, int width, int height)
+        {
+            RenderTexture target = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32,
+                                                              RenderTextureReadWrite.sRGB);
+            RenderTexture previousTarget = camera.targetTexture;
+            RenderTexture previousActive = RenderTexture.active;
+            var readback = new Texture2D(width, height, TextureFormat.RGBA32, false, false);
+            try
+            {
+                camera.targetTexture = target;
+                camera.Render();
+                RenderTexture.active = target;
+                readback.ReadPixels(new Rect(0, 0, width, height), 0, 0, false);
+                return readback.GetPixels32();
+            }
+            finally
+            {
+                camera.targetTexture = previousTarget;
+                RenderTexture.active = previousActive;
+                RenderTexture.ReleaseTemporary(target);
+                Object.DestroyImmediate(readback);
+            }
+        }
+
         // Decodes the file's own bytes, bypassing import settings and compression, so the values are what the PNG stores.
         public static Color32[] FromFile(string path, out int width, out int height)
         {
