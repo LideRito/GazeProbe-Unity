@@ -70,3 +70,14 @@ crashlytics-build.properties
 
 # Reference pictures for ParityTests; the author's own, never committed
 /TestData/
+
+# Third-party content (Asset Store, BOOTH) for local demos and screenshots only; their licences forbid redistribution
+/[Aa]ssets/TriForge Assets/
+/[Aa]ssets/TriForge Assets.meta
+/[Aa]ssets/_Local/
+/[Aa]ssets/_Local.meta
+/[Aa]ssets/Shinano/
+/[Aa]ssets/Shinano.meta
+/Packages/jp.lilxyzw.liltoon/
+/Packages/vpm-manifest.json
+/ProjectSettings/lilToonSetting.json
